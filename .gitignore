@@ -12,6 +12,8 @@ venv/
 
 # Cơ sở dữ liệu cục bộ (khi làm dashboard)
 data/*.db
+data/*.db-wal
+data/*.db-shm
 
 # Video nặng 
-# video/*.mp4
+video/*.mp4
