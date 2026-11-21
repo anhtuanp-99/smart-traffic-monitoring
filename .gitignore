@@ -4,16 +4,27 @@ __pycache__/
 .venv/
 venv/
 
-# Editor
+# Editor / hệ điều hành
 .vscode/
+.idea/
+.DS_Store
+Thumbs.db
 
-# Bí mật (API key LLM)
+# Thông tin riêng (khóa API LLM...). Dùng .env.example làm mẫu
 .env
+.env.*
+!.env.example
 
-# Cơ sở dữ liệu cục bộ (khi làm dashboard)
+# CSDL cục bộ: chứa mật khẩu đã băm của tài khoản
 data/*.db
 data/*.db-wal
 data/*.db-shm
 
-# Video nặng 
+# Video nặng (tự đặt video của bạn vào video/)
 video/*.mp4
+video/*.avi
+video/*.mov
+video/*.mkv
+
+# Script thử cá nhân (có thể chứa khóa API)
+test_groq.py

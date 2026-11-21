@@ -1,4 +1,5 @@
-"""Cấu hình tập trung cho toàn bộ hệ thống. Chỉ cần sửa file này khi đổi tham số."""
+"""Cấu hình tập trung. Chỉ cần sửa file này khi muốn đổi tham số."""
+import os
 from pathlib import Path
 
 try:
@@ -10,63 +11,150 @@ except ImportError:
 # ==============================================================================
 # 1. ĐƯỜNG DẪN
 # ==============================================================================
-BASE_DIR = Path(__file__).resolve().parent.parent      # thư mục gốc dự án (train_model/)
+BASE_DIR = Path(__file__).resolve().parent.parent      # thư mục gốc dự án
 MODEL_PATH = BASE_DIR / "weights" / "best.pt"
 VIDEO_DIR = BASE_DIR / "video"
 LOG_DIR = BASE_DIR / "logs"
 
-# ==============================================================================
-# 2. NGUỒN VIDEO
-# ==============================================================================
-#   0                                  -> Webcam laptop
-#   "http://192.168.1.X:8080/video"    -> Camera điện thoại (IP Webcam / DroidCam)
-#   "traffic_video_1.mp4"              -> File trong thư mục video/
 
-# VIDEO_SOURCE = 0
-VIDEO_SOURCE = "http://192.168.2.4:8080/video"
+def load_dotenv(path):
+    """Đọc file .env (dòng KEY=VALUE, bỏ dòng trống và dòng bắt đầu bằng #) vào os.environ.
+    Không ghi đè biến môi trường đã có. Trả về các biến vừa nạp."""
+    path = Path(path)
+    if not path.is_file():
+        return {}
+    loaded = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+            loaded[key] = value
+    return loaded
 
-# Kích thước tối đa của cửa sổ hiển thị (giữ nguyên tỉ lệ khung hình)
-DISPLAY_WIDTH = 1280
-DISPLAY_HEIGHT = 720
-WINDOW_NAME = "He Thong Giam Sat Giao Thong (Nhan Q, ESC hoac X de thoat)"
+
+load_dotenv(BASE_DIR / ".env")      # file .env chứa thông tin riêng, KHÔNG đưa lên Git (xem .env.example)
 
 # ==============================================================================
-# 3. MÔ HÌNH & TRACKING
+# 2. MÔ HÌNH & TRACKING
 # ==============================================================================
 CLASS_NAMES = {0: "car", 1: "motorbike", 2: "bus", 3: "truck"}
 
-# Màu BGR cho từng loại xe
+# Màu BGR của khung nhận diện theo loại xe
 CLASS_COLORS = {
     "car": (0, 255, 0),
     "motorbike": (0, 165, 255),
     "bus": (255, 0, 255),
-    "truck": (0, 0, 255),
+    "truck": (255, 128, 0),
 }
 
 TRACKER_TYPE = "bytetrack.yaml"
-CONFIDENCE_THRESHOLD = 0.35     # ngưỡng tự tin tối thiểu (35%)
+CONFIDENCE_THRESHOLD = 0.35      # ngưỡng tự tin tối thiểu (35%)
+PROCESS_WIDTH = 960              # khung hình được thu nhỏ về chiều rộng này trước khi xử lý (nhanh hơn)
 
 # ==============================================================================
-# 4. ĐẾM XE & PHÂN LÀN
+# 3. CÁC CUNG ĐƯỜNG (mỗi cung đường = 1 camera)
 # ==============================================================================
-LINE_Y_RATIO = 0.55             # vạch đếm nằm ở 55% chiều cao khung hình (từ trên xuống)
-TRAIL_LENGTH = 30               # số điểm quỹ đạo lưu cho mỗi xe
+# COUNT_LINE_PCT: vị trí vạch đếm, thang 0 - 100 theo CHIỀU CAO khung hình
+#   0   = mép DƯỚI khung hình (chỗ xe bắt đầu ló vào)
+#   100 = mép TRÊN khung hình (đoạn xa nhất, gần vạch dừng đèn đỏ)
+#   Ví dụ 40 -> vạch nằm cách mép dưới 40% chiều cao khung hình.
+#   Nên đặt thấp (30 - 50) để vạch xa đuôi hàng xe chờ đèn đỏ, tránh đếm thiếu.
+#   Có thể kéo thanh trượt trên giao diện để chỉnh trực tiếp khi đang chạy.
+DEFAULT_COUNT_LINE_PCT = 40
 
-DIR_DOWN = "direction_down"     # trên -> dưới (Bắc -> Nam)
-DIR_UP = "direction_up"         # dưới -> trên (Nam -> Bắc)
+ROUTES = {
+    1: {"name": "Cung đường 1", "default_source": "traffic_video_1.mp4",
+        "count_line_pct": DEFAULT_COUNT_LINE_PCT},
+    2: {"name": "Cung đường 2", "default_source": "traffic_video_2.mp4",
+        "count_line_pct": DEFAULT_COUNT_LINE_PCT},
+}
 
 # ==============================================================================
-# 5. ĐÁNH GIÁ ÙN TẮC (số xe xuất hiện cùng lúc trong khung hình)
+# 4. HƯỚNG DI CHUYỂN & QUỸ ĐẠO
 # ==============================================================================
-CONGESTION_MEDIUM_THRESHOLD = 8     # >= 8 xe: Đông đúc
-CONGESTION_HIGH_THRESHOLD = 15      # >= 15 xe: Ùn tắc
+# Camera quay từ phía sau: xe đi RA XA camera = tâm xe dịch LÊN trên khung hình
+# -> xe này tham gia xếp hàng chờ đèn đỏ và được ĐẾM.
+# Xe đi VỀ phía camera (dịch xuống dưới) thuộc chiều ngược lại: không đếm.
+DIR_AWAY = "away"
+DIR_TOWARD = "toward"
+DIR_UNKNOWN = "unknown"
 
-# Gợi ý đèn tín hiệu: lưu lượng 1 chiều phải gấp bao nhiêu lần chiều kia và tối thiểu bao nhiêu xe
-SIGNAL_RATIO_THRESHOLD = 1.5
-SIGNAL_MIN_VEHICLES = 5
+TRAIL_LENGTH = 30                # số điểm quỹ đạo lưu cho mỗi xe
+DIRECTION_WINDOW = 15            # xác định hướng theo độ dời của tâm xe trong ~15 điểm gần nhất
+DIRECTION_MIN_MOVE_RATIO = 0.015 # độ dời tối thiểu (tỉ lệ chiều cao khung hình) để kết luận hướng;
+                                 # nhỏ hơn thì giữ hướng cũ (xe dừng chờ đèn đỏ không bị đổi màu)
+
+# Màu quỹ đạo BGR: xanh = đi ra xa, đỏ = đi về phía camera, xám = chưa xác định
+TRAIL_COLORS = {
+    DIR_AWAY: (0, 255, 0),
+    DIR_TOWARD: (0, 0, 255),
+    DIR_UNKNOWN: (190, 190, 190),
+}
 
 # ==============================================================================
-# 6. XUẤT JSON
+# 5. QUY ĐỔI XE -> ĐƠN VỊ XE MÁY (PCU, 1 xe máy = 1 đơn vị)
 # ==============================================================================
-EXPORT_INTERVAL_SECONDS = 60
-LOCATION_NAME = "Nut giao thong Da Nang - Camera 01"
+# Giá trị khởi đầu, nên đối chiếu tài liệu giao thông và ghi rõ nguồn trong báo cáo.
+PCU_WEIGHTS = {
+    "motorbike": 1.0,
+    "car": 3.0,
+    "truck": 5.0,
+    "bus": 6.0,
+}
+
+# ==============================================================================
+# 6. GOM SỐ LIỆU & GỢI Ý ĐÈN
+# ==============================================================================
+BUCKET_SECONDS = 60              # mỗi 60s chốt 1 mốc lưu lượng (để test nhanh đặt 10)
+WINDOW_BUCKETS = 3               # so sánh trung bình của 3 mốc gần nhất (= 3 phút)
+
+# Gợi ý chỉ được kích hoạt khi CẢ HAI điều kiện đúng:
+IMBALANCE_TRIGGER_PCT = 30       # cung đông hơn cung kia ít nhất 30% (tính theo PCU)
+MIN_TOTAL_PCU_PER_MIN = 10       # tổng lưu lượng 2 cung >= mức này (PCU/phút), tránh so sánh số quá nhỏ
+
+# ==============================================================================
+# 7. ĐÈN GIAO THÔNG MÔ PHỎNG (giây). Nên bấm giờ một nút giao thật để điền vào.
+# ==============================================================================
+GREEN_DEFAULT_1 = 35             # xanh mặc định cung 1
+GREEN_DEFAULT_2 = 35             # xanh mặc định cung 2
+YELLOW = 3                       # vàng
+ALL_RED = 2                      # đỏ chung giữa 2 pha (dọn nút giao)
+EXTRA_RED = 20                   # đỏ chung cuối chu kỳ: mô phỏng pha phụ (rẽ trái, người đi bộ, nhánh khác)
+MIN_GREEN = 20                   # xanh tối thiểu khi gợi ý
+MAX_GREEN = 45                   # xanh tối đa khi gợi ý
+# Chu kỳ mặc định = 2*(35+3+2) + 20 = 100s. Khi gợi ý, chu kỳ giữ nguyên, chỉ chia lại thời gian xanh.
+
+# ==============================================================================
+# 8. VIDEO & GIAO DIỆN
+# ==============================================================================
+LOOP_VIDEO_FILES = True          # video file chạy hết thì tự phát lại từ đầu
+MAX_FRAME_SKIP = 5               # tối đa bỏ qua bao nhiêu frame mỗi vòng khi xử lý không kịp tốc độ video
+
+PANEL_VIDEO_WIDTH = 480          # kích thước ban đầu của khung video; sau đó tự giãn theo cửa sổ
+PANEL_VIDEO_HEIGHT = 270
+APPEARANCE_MODE = "light"        # giao diện: "light" (sáng), "dark" (tối) hoặc "system"
+START_MAXIMIZED = True           # mở cửa sổ chính ở chế độ toàn màn hình (Windows)
+UI_REFRESH_MS = 30
+WINDOW_TITLE = "Giám sát giao thông - Mô phỏng ngã tư (YOLOv8 + ByteTrack)"
+
+# ==============================================================================
+# 9. XUẤT JSON
+# ==============================================================================
+EXPORT_INTERVAL_SECONDS = BUCKET_SECONDS
+LOCATION_NAME = "Nut giao thong Da Nang - Mo phong 2 camera"
+
+# ==============================================================================
+# 10. CƠ SỞ DỮ LIỆU & TÀI KHOẢN
+# ==============================================================================
+_db_path = Path(os.getenv("DB_PATH") or "data/traffic.db")   # đổi bằng biến môi trường DB_PATH nếu cần
+DB_PATH = _db_path if _db_path.is_absolute() else BASE_DIR / _db_path   # file SQLite (không đưa lên Git)
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")   # khóa API của LLM (chưa dùng), đặt trong .env
+DB_WRITE_STATS = True            # ghi thống kê mỗi mốc 60s vào CSDL (False = chỉ ghi JSON)
+MIN_USERNAME_LENGTH = 3
+MAX_USERNAME_LENGTH = 32
+MIN_PASSWORD_LENGTH = 6
+PBKDF2_ITERATIONS = 200_000      # số vòng băm mật khẩu (PBKDF2-HMAC-SHA256)

@@ -1,0 +1,60 @@
+{
+    "timestamp": "2026-11-14T13:25:58.516153",
+    "location": "Nut giao thong Da Nang - Mo phong 2 camera",
+    "interval_seconds": 60,
+    "window": {
+        "bucket_seconds": 60,
+        "buckets": 3
+    },
+    "routes": {
+        "route_1": {
+            "state": "running",
+            "total_vehicles": 0,
+            "breakdown": {
+                "car": 0,
+                "motorbike": 0,
+                "bus": 0,
+                "truck": 0
+            },
+            "pcu_total": 0.0,
+            "window_pcu_per_min": 0.0,
+            "window_buckets_ready": 0,
+            "active_vehicles_moving_away": 0
+        },
+        "route_2": {
+            "state": "error",
+            "total_vehicles": 0,
+            "breakdown": {
+                "car": 0,
+                "motorbike": 0,
+                "bus": 0,
+                "truck": 0
+            },
+            "pcu_total": 0.0,
+            "window_pcu_per_min": 0.0,
+            "window_buckets_ready": 0,
+            "active_vehicles_moving_away": 0
+        }
+    },
+    "signal_default": {
+        "green_seconds": {
+            "route_1": 35,
+            "route_2": 35
+        },
+        "yellow_seconds": 3,
+        "all_red_seconds": 2,
+        "extra_red_seconds": 20,
+        "cycle_seconds": 100
+    },
+    "advice": {
+        "ready": false,
+        "triggered": false,
+        "heavier_route": null,
+        "imbalance_pct": null,
+        "pcu_route_1": 0.0,
+        "pcu_route_2": 0.0,
+        "green_1": 35,
+        "green_2": 35,
+        "message": "Cần chạy cả 2 camera để so sánh lưu lượng."
+    }
+}
