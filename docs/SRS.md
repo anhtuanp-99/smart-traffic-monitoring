@@ -18,7 +18,7 @@ Hệ thống gồm hai phân hệ:
 
 | Phân hệ | Nội dung | Trạng thái |
 |---|---|---|
-| **A. Giám sát và phân tích (desktop)** | Đọc 2 camera, nhận diện, bám vết, đếm xe, tính PCU, so sánh lưu lượng, gợi ý thời gian xanh, đèn giao thông mô phỏng, xuất báo cáo JSON | Đã làm |
+| **A. Giám sát và phân tích (desktop)** | Đọc 2 camera, nhận diện, bám vết, đếm xe, tính PCU, so sánh lưu lượng và độ chênh lệch, trợ lý AI hỏi đáp (gợi ý đèn khi được hỏi), đèn giao thông mô phỏng, xuất báo cáo JSON | Đã làm |
 | **B. Tài khoản, thống kê và quản trị (trong ứng dụng desktop)** | Đăng nhập, tạo Admin lần đầu, phân quyền Admin/User, lưu thống kê vào CSDL, thống kê và biểu đồ theo giờ, lịch sử gợi ý, quản lý tài khoản | Đã làm |
 
 **Ngoài phạm vi:** điều khiển đèn tín hiệu thật, nhận diện biển số, xử lý vi phạm giao thông.
@@ -33,9 +33,9 @@ Hệ thống gồm hai phân hệ:
 | Vạch đếm | Vạch ngang ảo, xe đi ra xa cắt qua vạch thì được đếm |
 | PCU | Đơn vị quy đổi xe (1 xe máy = 1 đơn vị) |
 | Mốc | Khoảng thời gian chốt số liệu (mặc định 60 giây) |
-| Cửa sổ | Số mốc gần nhất dùng để so sánh (mặc định 3 mốc = 3 phút) |
+| Cửa sổ | Số mốc gần nhất dùng để so sánh (mặc định 5 mốc = 5 phút) |
 | YOLO / ByteTrack | Mô hình nhận diện đối tượng / thuật toán bám vết đa đối tượng |
-| LLM | Mô hình ngôn ngữ lớn, dùng để diễn giải gợi ý (kế hoạch) |
+| LLM | Mô hình ngôn ngữ lớn, dùng làm trợ lý AI hỏi đáp |
 
 ### 1.4. Tài liệu liên quan
 `README.md`, `traffic_monitor/config.py` (toàn bộ tham số), bộ sơ đồ UML và sơ đồ high-level trong thư mục `docs/`.
@@ -53,8 +53,8 @@ Hệ thống mô phỏng một **ngã tư có đèn tín hiệu** bằng **2 cam
 ### 2.2. Chức năng chính
 1. Nhận diện và bám vết 4 loại xe: ô tô, xe máy, xe buýt, xe tải.
 2. Đếm xe đi ra xa khi cắt vạch, phân biệt hướng đi bằng quỹ đạo màu xanh/đỏ.
-3. Quy đổi PCU, gom mốc 60 giây, tính lưu lượng trung bình 3 phút.
-4. So sánh lưu lượng 2 cung đường và gợi ý thời gian đèn xanh (có lời giải thích bằng AI nếu cấu hình khóa API).
+3. Quy đổi PCU, gom mốc 60 giây, tính lưu lượng trung bình 5 phút.
+4. So sánh lưu lượng 2 cung đường và hiển thị độ chênh lệch; đề xuất thời gian đèn xanh chỉ được trả lời khi người dùng hỏi trợ lý AI.
 5. Mô phỏng 2 đèn giao thông ngược pha có đếm ngược giây.
 6. Xuất báo cáo JSON, lưu thống kê vào CSDL SQLite và hiển thị thống kê, biểu đồ theo giờ trong tab Thống kê.
 
@@ -62,11 +62,11 @@ Hệ thống mô phỏng một **ngã tư có đèn tín hiệu** bằng **2 cam
 
 | Đối tượng | Mô tả | Phân hệ |
 |---|---|---|
-| Người vận hành | Chạy chương trình, theo dõi video, số liệu và gợi ý (là User hoặc Admin đã đăng nhập) | A |
+| Người vận hành | Chạy chương trình, theo dõi video, số liệu, độ chênh lệch và hỏi trợ lý AI (là User hoặc Admin đã đăng nhập) | A |
 | User | Đăng nhập để dùng tab Giám sát và Thống kê | B |
 | Admin | Có quyền User, tạo tài khoản Admin lần đầu và quản lý User (tab Quản trị) | B |
 | Camera / Video | Nguồn hình ảnh: webcam, camera điện thoại (IP), file video | A |
-| LLM API | Dịch vụ diễn giải gợi ý bằng lời (API tương thích OpenAI, ví dụ Groq) | A |
+| LLM API | Dịch vụ trả lời câu hỏi của trợ lý AI (API tương thích OpenAI, ví dụ Groq) | A |
 
 ### 2.4. Môi trường vận hành
 
@@ -83,7 +83,7 @@ Hệ thống mô phỏng một **ngã tư có đèn tín hiệu** bằng **2 cam
 ### 2.5. Ràng buộc
 - Tất cả tham số (ngưỡng, hệ số, thời gian đèn...) đặt trong `config.py`, không viết cứng trong code.
 - Mỗi camera dùng một instance YOLO riêng vì tracker lưu trạng thái theo instance.
-- Gợi ý chỉ mang tính tư vấn, hệ thống không tự thay đổi đèn.
+- Đề xuất đèn chỉ mang tính tư vấn và chỉ đưa ra khi được hỏi; hệ thống không tự thay đổi đèn.
 
 ### 2.6. Giả định và phụ thuộc
 - Camera đặt cố định, quay từ phía sau theo hướng xe đi tới vạch dừng.
@@ -102,7 +102,7 @@ Hệ thống mô phỏng một **ngã tư có đèn tín hiệu** bằng **2 cam
 |---|---|---|---|
 | FR-01 | Mỗi cung đường nhận nguồn video là webcam (số thứ tự), URL luồng (http/rtsp) hoặc file video. | Thấp | Đã làm |
 | FR-02 | Bật/tắt giám sát độc lập cho từng camera. | Cao | Đã làm |
-| FR-03 | Video file phát đúng tốc độ gốc; khi xử lý không kịp thì bỏ bớt khung hình; tự phát lại khi hết video (có thể tắt trong cấu hình). | Cao | Đã làm |
+| FR-03 | Video file được phát theo thời gian thực và lấy mẫu đều về `FILE_TARGET_FPS` (mặc định 20 FPS, bằng camera điện thoại); khung thừa chỉ giải mã rồi bỏ; dùng mốc thời gian của từng khung nên đúng cả khi metadata FPS sai hoặc FPS thay đổi; xử lý không kịp thì bỏ bớt khung để bắt kịp và hiển thị độ trễ; tự phát lại khi hết video (có thể tắt). | Cao | Đã làm |
 | FR-04 | Hiển thị lỗi trên giao diện khi không mở được nguồn video hoặc thiếu file `best.pt`; lỗi của một camera không làm dừng camera còn lại. | Cao | Đã làm |
 
 **Nhận diện, bám vết và đếm**
@@ -116,16 +116,16 @@ Hệ thống mô phỏng một **ngã tư có đèn tín hiệu** bằng **2 cam
 | FR-09 | Chỉ đếm xe đi ra xa khi tâm xe cắt vạch; mỗi ID đếm đúng một lần; xe đi về camera không được đếm. | Cao | Đã làm |
 | FR-10 | Vị trí vạch đếm theo thang 0–100 (0 = mép dưới khung hình, nơi xe ló vào; 100 = mép trên), mặc định 40; có thể chỉnh bằng thanh trượt khi đang chạy. | Thấp | Đã làm |
 
-**Thống kê và gợi ý**
+**Thống kê và so sánh**
 
 | Mã | Yêu cầu | Ưu tiên | Trạng thái |
 |---|---|---|---|
 | FR-11 | Thống kê tích lũy theo từng loại xe và tổng PCU của mỗi cung đường. | Cao | Đã làm |
 | FR-12 | Quy đổi từng xe sang PCU theo hệ số cấu hình (mục 6.1). | Cao | Đã làm |
-| FR-13 | Gom số liệu theo mốc 60 giây; lưu lượng so sánh là PCU/phút trung bình của 3 mốc gần nhất. Chưa đủ 3 mốc thì chưa gợi ý. | Cao | Đã làm |
-| FR-14 | So sánh lưu lượng 2 cung đường; chỉ gợi ý khi **chênh lệch ≥ 30%** và **tổng ≥ 10 PCU/phút** (mục 6.2). | Cao | Đã làm |
-| FR-15 | Khi kích hoạt, đề xuất chia lại thời gian xanh giữa 2 cung đường, giữ nguyên tổng và chu kỳ, giới hạn 20–45 giây (mục 6.3). Kết quả chỉ hiển thị, không tự áp dụng. | Cao | Đã làm |
-| FR-16 | Hiển thị trạng thái chờ khi chưa đủ điều kiện: "cần chạy cả 2 camera" hoặc "đang thu thập dữ liệu k/3 mốc". | Cao | Đã làm |
+| FR-13 | Gom số liệu theo mốc 60 giây; lưu lượng so sánh là PCU/phút trung bình của 5 mốc gần nhất (5 phút). Chưa đủ 5 mốc thì chưa so sánh. | Cao | Đã làm |
+| FR-14 | So sánh lưu lượng 2 cung đường; chênh lệch được coi là đáng kể khi **≥ 30%** và **tổng ≥ 10 PCU/phút** (mục 6.2). | Cao | Đã làm |
+| FR-15 | Khi chênh lệch đáng kể, công thức tính cách chia lại thời gian xanh giữa 2 cung (giữ nguyên tổng và chu kỳ, giới hạn 20–45 giây, mục 6.3). Kết quả không tự hiển thị và không tự áp dụng, chỉ dùng làm dữ liệu cho trợ lý AI và lịch sử. | Cao | Đã làm |
+| FR-16 | Hiển thị trạng thái chờ khi chưa đủ điều kiện: "cần chạy cả 2 camera" hoặc "đang thu thập dữ liệu k/5 mốc". | Cao | Đã làm |
 
 **Đèn giao thông mô phỏng**
 
@@ -139,7 +139,7 @@ Hệ thống mô phỏng một **ngã tư có đèn tín hiệu** bằng **2 cam
 | Mã | Yêu cầu | Ưu tiên | Trạng thái |
 |---|---|---|---|
 | FR-19 | Giao diện chia 2 cột (mỗi cung đường): ô địa chỉ camera, menu chọn video mẫu, nút Start/Stop, khung video, thanh trượt vạch đếm, đèn mô phỏng, số xe theo loại, PCU/phút; khung video tự giãn theo kích thước cửa sổ. | Cao | Đã làm |
-| FR-20 | Thanh phía dưới hiển thị lưu lượng 2 cung, chênh lệch, gợi ý và so sánh thời gian xanh mặc định với đề xuất. | Cao | Đã làm |
+| FR-20 | Thanh phía dưới hiển thị PCU/phút 2 cung, độ chênh lệch và thông tin đèn mô phỏng, không hiển thị đề xuất chỉnh đèn. Khi chênh lệch đáng kể, thanh được làm nổi bật và có nút **Hỏi AI**. | Cao | Đã làm |
 | FR-21 | Xuất báo cáo JSON vào `logs/<ngày>/` mỗi 60 giây khi có camera đang chạy và khi đóng chương trình. | Cao | Đã làm |
 | FR-22 | Lưu log theo thư mục từng ngày, mỗi lần xuất một file (ví dụ `logs/2026-11-10/traffic_log_14-32-05.json`). | Thấp | Đã làm |
 
@@ -155,17 +155,17 @@ Phân hệ B nằm chung trong ứng dụng desktop: chạy `main.py` → đăng
 | FR-26 | Mỗi mốc 60 giây, ghi vào `traffic_stats` số xe **tăng thêm** của từng cung đường và từng loại xe (mỗi mốc 8 dòng); PCU tính khi truy vấn từ `vehicle_types.pcu_weight` (mục 7.2). | Cao | Đã làm |
 | FR-27 | Tab Thống kê hiển thị số xe theo loại, theo cung đường và tổng PCU, có lọc theo ngày. | Cao | Đã làm |
 | FR-28 | Biểu đồ PCU theo giờ của 2 cung đường. | Cao | Đã làm |
-| FR-29 | Lưu lịch sử gợi ý đèn (khi gợi ý được kích hoạt) vào `signal_suggestions` và hiển thị trong tab Thống kê; nếu có lời giải thích của LLM thì lưu với `source = 'llm'`, ngược lại `'rule'`. | Trung bình | Đã làm |
+| FR-29 | Lưu lịch sử kết quả công thức chia xanh (khi chênh lệch đáng kể) vào `signal_suggestions` (`source = 'rule'`) và hiển thị trong tab Thống kê. | Trung bình | Đã làm |
 | FR-30 | Admin thêm, khóa/mở khóa, xóa tài khoản User; không được khóa hoặc xóa chính mình. | Thấp | Đã làm |
 | FR-31 | Ghi báo cáo JSON (FR-21) và CSDL (FR-26) theo cùng chu kỳ 60 giây; lỗi ghi CSDL không làm dừng giám sát, JSON vẫn được lưu; ghi CSDL bật/tắt bằng cấu hình `DB_WRITE_STATS`. | Trung bình | Đã làm |
-| FR-32 | Diễn giải gợi ý bằng LLM, hiển thị dưới gợi ý ở tab Giám sát: chỉ gọi khi có đề xuất mới và cách lần gọi trước tối thiểu 120 giây; chạy nền, timeout 15 giây; kết quả phải nêu đúng 2 số giây do công thức (FR-15) tính, nếu không, hoặc khi lỗi/không có khóa, dùng câu giải thích mặc định. Số giây không bao giờ do LLM quyết định. | Thấp | Đã làm |
+| FR-32 | Tab **Trợ lý AI** dạng hội thoại (ô nhập, câu hỏi mẫu, xóa hội thoại): chỉ gọi LLM khi người dùng hỏi; mỗi câu hỏi gửi kèm số liệu hiện tại (PCU, chênh lệch, số xe, đèn, kết quả công thức nếu chênh lệch đáng kể); nhớ 6 lượt gần nhất; chạy nền, giãn cách 3 giây, timeout 20 giây; lỗi hoặc không có khóa thì báo rõ trên giao diện. Số giây do công thức tính, AI chỉ trích dẫn và giải thích. | Trung bình | Đã làm |
 
 ---
 
 ## 4. Yêu cầu giao diện ngoài
 
 ### 4.1. Giao diện người dùng
-- **Desktop (customtkinter):** màn hình đăng nhập (hoặc tạo Admin lần đầu); cửa sổ chính có 3 tab: **Giám sát** (hai cột cung đường), **Thống kê** (thẻ số liệu, biểu đồ matplotlib, lịch sử gợi ý), **Quản trị** (chỉ Admin).
+- **Desktop (customtkinter):** màn hình đăng nhập (hoặc tạo Admin lần đầu); cửa sổ chính có các tab: **Giám sát** (hai cột cung đường), **Thống kê** (thẻ số liệu, biểu đồ matplotlib, lịch sử), **Trợ lý AI** (hội thoại), **Quản trị** (chỉ Admin).
 - Chữ tiếng Việt, giao diện sáng (đổi sang tối bằng `APPEARANCE_MODE`), mở toàn màn hình; khung video tự giãn theo kích thước cửa sổ. Chữ trên khung video (OpenCV) dùng tiếng Việt không dấu.
 
 ### 4.2. Giao diện phần cứng
@@ -177,7 +177,7 @@ Webcam, camera điện thoại (ứng dụng IP Webcam/DroidCam), GPU NVIDIA h�
 |---|---|
 | `weights/best.pt` | Trọng số YOLOv8 với 4 lớp: car, motorbike, bus, truck |
 | OpenCV VideoCapture | Đọc webcam, luồng http/rtsp và file video |
-| LLM API | Giao thức tương thích OpenAI (`/chat/completions`, mặc định Groq), gọi bằng `urllib`; chỉ gửi số liệu tổng hợp; khóa API lưu trong `.env` |
+| LLM API | Giao thức tương thích OpenAI (`/chat/completions`, mặc định Groq), gọi bằng `urllib`; chỉ gửi câu hỏi, lịch sử hội thoại ngắn và số liệu tổng hợp; khóa API lưu trong `.env` |
 
 ### 4.4. Giao diện dữ liệu
 Báo cáo JSON (mục 7.1) lưu trong `logs/<yyyy-mm-dd>/`, mã hóa UTF-8.
@@ -192,12 +192,12 @@ Báo cáo JSON (mục 7.1) lưu trong `logs/<yyyy-mm-dd>/`, mã hóa UTF-8.
 | NFR-02 | Độ chính xác | Số xe đếm sai lệch không quá 10% so với đếm tay trên 3 video mẫu *(mục tiêu, cần kiểm chứng)*. |
 | NFR-03 | Độ tin cậy | Lỗi một camera không làm dừng camera kia; đóng chương trình luôn lưu báo cáo cuối; không đếm trùng một xe. |
 | NFR-04 | Khả năng cấu hình | Mọi tham số nằm trong `config.py`; vị trí vạch đếm chỉnh được lúc chạy. |
-| NFR-05 | Khả năng bảo trì | Mã tách module (nhận diện, gom số liệu, gợi ý, đèn mô phỏng, CSDL, tài khoản, giao diện); logic gợi ý, gom mốc, đèn, CSDL và đăng nhập có kiểm thử đơn vị (22 test). |
+| NFR-05 | Khả năng bảo trì | Mã tách module (nhận diện, gom số liệu, công thức, đèn mô phỏng, CSDL, tài khoản, trợ lý AI, giao diện); logic công thức, gom mốc, đèn, CSDL, đăng nhập, lấy mẫu video và trợ lý AI có kiểm thử đơn vị. |
 | NFR-06 | Bảo mật | Mật khẩu băm PBKDF2-HMAC-SHA256 có salt, không lưu dạng gốc; chỉ Admin được thêm/khóa/xóa tài khoản; khóa API của LLM (nếu dùng) chỉ đặt trong `.env`, không đưa lên Git. |
 | NFR-07 | Tương thích | Windows 10/11, Python 3.10 trở lên; chạy được trên CPU (chậm hơn). |
-| NFR-08 | Khả năng sử dụng | Giao diện tiếng Việt; trạng thái, lỗi và lý do chưa gợi ý hiển thị rõ ràng. |
+| NFR-08 | Khả năng sử dụng | Giao diện tiếng Việt; trạng thái, lỗi và lý do chưa so sánh hiển thị rõ ràng. |
 | NFR-09 | Toàn vẹn dữ liệu | CSDL có khóa chính, khóa ngoại (bật `PRAGMA foreign_keys`), ràng buộc duy nhất và `CHECK` (mục 7.2); không ghi trùng một mốc thống kê. |
-| NFR-10 | Giới hạn gọi API | Gọi LLM tối đa một lần mỗi 120 giây, `max_tokens` 300; lỗi hoặc chậm của LLM không làm chậm hay dừng giám sát (chạy nền). |
+| NFR-10 | Giới hạn gọi API | Chỉ gọi LLM khi người dùng hỏi, giãn cách tối thiểu 3 giây, `max_tokens` 400; lỗi hoặc chậm của LLM không làm chậm hay dừng giám sát (chạy nền). |
 
 ---
 
@@ -212,11 +212,11 @@ Báo cáo JSON (mục 7.1) lưu trong `logs/<yyyy-mm-dd>/`, mã hóa UTF-8.
 | Xe tải (truck) | 5.0 |
 | Xe buýt (bus) | 6.0 |
 
-### 6.2. Điều kiện kích hoạt gợi ý
-Gọi `P1`, `P2` là lưu lượng trung bình (PCU/phút) của 3 mốc gần nhất của cung 1 và cung 2.
+### 6.2. Điều kiện chênh lệch đáng kể
+Gọi `P1`, `P2` là lưu lượng trung bình (PCU/phút) của 5 mốc gần nhất của cung 1 và cung 2.
 
 - Chênh lệch = `P_nhiều / P_ít − 1`.
-- Gợi ý khi **chênh lệch ≥ 30%** (`IMBALANCE_TRIGGER_PCT`) **và** `P1 + P2 ≥ 10` (`MIN_TOTAL_PCU_PER_MIN`).
+- Chênh lệch đáng kể khi **chênh lệch ≥ 30%** (`IMBALANCE_TRIGGER_PCT`) **và** `P1 + P2 ≥ 10` (`MIN_TOTAL_PCU_PER_MIN`).
 - Ngược lại giữ bộ đèn mặc định.
 
 ### 6.3. Chia thời gian đèn xanh
@@ -326,10 +326,10 @@ Cơ sở dữ liệu gồm 5 bảng, có khóa chính (PK), khóa ngoại (FK) v
 3. Hệ số PCU và thời gian đèn là giá trị khởi đầu, chưa hiệu chỉnh bằng số liệu thực tế.
 4. Độ chính xác nhận diện phụ thuộc chất lượng mô hình `best.pt`, góc quay và ánh sáng.
 5. Video mô phỏng được phát lặp nên số liệu tích lũy không phản ánh lưu lượng thật theo thời gian.
-6. Gợi ý không tự điều khiển đèn; đèn mô phỏng chạy theo bộ giây mặc định.
+6. Đề xuất không tự điều khiển đèn; đèn mô phỏng chạy theo bộ giây mặc định.
 7. Đăng nhập chỉ bảo vệ ở mức ứng dụng; file CSDL nằm trên máy nên ai có file vẫn mở được bằng công cụ khác (ví dụ DBeaver).
 8. CSDL chỉ ghi khi hết trọn một mốc 60 giây; phiên giám sát ngắn hơn một mốc không để lại dữ liệu trong CSDL.
-9. Lời giải thích của LLM chỉ để tham khảo, số giây luôn do công thức tính; cần Internet, không có mạng hoặc không có khóa thì dùng câu giải thích mặc định.
+9. Câu trả lời của trợ lý AI chỉ để tham khảo và có thể sai, số giây luôn do công thức tính; cần Internet và khóa API.
 
 ---
 
@@ -338,7 +338,7 @@ Cơ sở dữ liệu gồm 5 bảng, có khóa chính (PK), khóa ngoại (FK) v
 | STT | Vấn đề | Ghi chú |
 |---|---|---|
 | 1 | Hiệu chỉnh hệ số PCU và ngưỡng 30% / 10 PCU/phút | Cần chạy thử trên 3 video và đối chiếu tài liệu |
-| 2 | Xác nhận chức năng LLM với khóa thật | Test dùng phản hồi giả; chạy `scripts/check_llm.py` với khóa mới để xác nhận |
+| 2 | Xác nhận trợ lý AI với khóa thật | Test dùng phản hồi giả; chạy `scripts/check_llm.py` để xác nhận |
 | 3 | Kiểm chứng NFR-01 và NFR-02 | Cần đo FPS và so sánh với đếm tay |
 | 4 | Chạy thử giao diện đăng nhập, Thống kê, Quản trị trên máy thật | Logic CSDL và đăng nhập đã có kiểm thử; giao diện mới được chạy thử bằng bản giả, chưa chạy với customtkinter thật |
 
@@ -348,7 +348,7 @@ Cơ sở dữ liệu gồm 5 bảng, có khóa chính (PK), khóa ngoại (FK) v
 
 | Nhóm yêu cầu | Sơ đồ liên quan |
 |---|---|
-| FR-01 đến FR-22 và FR-32 (phân hệ A, gồm giải thích AI) | Use case 1, Activity 1 và 2, Sequence 1, Class 1, State 1 và 2, High-level |
+| FR-01 đến FR-22 và FR-32 (phân hệ A, gồm trợ lý AI) | Use case 1, Activity 1 và 2, Sequence 1, Class 1, State 1 và 2, High-level |
 | FR-23 đến FR-31 (phân hệ B) | Use case 2, Sequence 2, Class 2, ERD (`07_erd`), High-level |
 
 ## Phụ lục B. Tham số cấu hình chính (`config.py`)
@@ -361,20 +361,22 @@ Cơ sở dữ liệu gồm 5 bảng, có khóa chính (PK), khóa ngoại (FK) v
 | `DIRECTION_MIN_MOVE_RATIO` | 0.015 | Độ dời tối thiểu (tỉ lệ chiều cao khung) |
 | `PCU_WEIGHTS` | 1 / 3 / 5 / 6 | Hệ số xe máy / ô tô / xe tải / xe buýt |
 | `BUCKET_SECONDS` | 60 | Độ dài một mốc |
-| `WINDOW_BUCKETS` | 3 | Số mốc trong cửa sổ so sánh |
-| `IMBALANCE_TRIGGER_PCT` | 30 | Ngưỡng chênh lệch kích hoạt gợi ý |
-| `MIN_TOTAL_PCU_PER_MIN` | 10 | Tổng lưu lượng tối thiểu để gợi ý |
+| `WINDOW_BUCKETS` | 5 | Số mốc trong cửa sổ so sánh |
+| `IMBALANCE_TRIGGER_PCT` | 30 | Ngưỡng chênh lệch đáng kể |
+| `MIN_TOTAL_PCU_PER_MIN` | 10 | Tổng lưu lượng tối thiểu để so sánh |
 | `GREEN_DEFAULT_1/2` | 35 / 35 | Thời gian xanh mặc định |
 | `YELLOW`, `ALL_RED` | 3, 2 | Vàng, đỏ chung |
-| `MIN_GREEN`, `MAX_GREEN` | 20, 45 | Giới hạn xanh khi gợi ý |
+| `MIN_GREEN`, `MAX_GREEN` | 20, 45 | Giới hạn xanh trong công thức |
 | `LOOP_VIDEO_FILES` | True | Tự phát lại video file |
+| `FILE_TARGET_FPS` | 20 | Tốc độ lấy mẫu của video file |
+| `YOLO_HALF`, `YOLO_IMGSZ` | True, 640 | YOLO chạy FP16 trên GPU và kích thước ảnh đầu vào |
 | `DB_WRITE_STATS` | True | Ghi thống kê mỗi mốc vào CSDL |
 | `APPEARANCE_MODE` | light | Giao diện sáng / tối / theo hệ thống |
 | `START_MAXIMIZED` | True | Mở cửa sổ chính toàn màn hình |
-| `LLM_API_KEY` (.env) | trống | Khóa API; trống thì tắt giải thích bằng AI |
+| `LLM_API_KEY` (.env) | trống | Khóa API; trống thì trợ lý AI chỉ hiện hướng dẫn |
 | `LLM_BASE_URL`, `LLM_MODEL` | Groq, `qwen/qwen3.8-27b` | Địa chỉ API và model |
-| `LLM_MIN_INTERVAL_SECONDS` | 120 | Giãn cách tối thiểu giữa 2 lần gọi |
-| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_TOKENS` | 15, 300 | Thời gian chờ và token đầu ra tối đa |
+| `CHAT_HISTORY_TURNS`, `CHAT_COOLDOWN_SECONDS` | 6, 3 | Số lượt nhớ và giãn cách giữa 2 câu hỏi |
+| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_TOKENS` | 20, 400 | Thời gian chờ và token đầu ra tối đa |
 | `DB_PATH` | `data/traffic.db` | Đường dẫn file SQLite |
 | `MIN_PASSWORD_LENGTH` | 6 | Độ dài mật khẩu tối thiểu |
 | `PBKDF2_ITERATIONS` | 200000 | Số vòng băm mật khẩu |
