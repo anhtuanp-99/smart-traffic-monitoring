@@ -11,7 +11,7 @@ class SignalController:
     def __init__(self, green_1=None, green_2=None):
         self.green_1 = green_1 or config.GREEN_DEFAULT_1
         self.green_2 = green_2 or config.GREEN_DEFAULT_2
-        y, ar, ex = config.YELLOW, config.ALL_RED, config.EXTRA_RED
+        y, ar = config.YELLOW, config.ALL_RED
         phases = [
             (GREEN, RED, self.green_1),
             (YELLOW, RED, y),
@@ -19,7 +19,6 @@ class SignalController:
             (RED, GREEN, self.green_2),
             (RED, YELLOW, y),
             (RED, RED, ar),
-            (RED, RED, ex),
         ]
         self.phases = [p for p in phases if p[2] > 0]
         self.cycle = sum(p[2] for p in self.phases)
@@ -61,6 +60,5 @@ class SignalController:
             "green_seconds": {"route_1": self.green_1, "route_2": self.green_2},
             "yellow_seconds": config.YELLOW,
             "all_red_seconds": config.ALL_RED,
-            "extra_red_seconds": config.EXTRA_RED,
             "cycle_seconds": self.cycle,
         }

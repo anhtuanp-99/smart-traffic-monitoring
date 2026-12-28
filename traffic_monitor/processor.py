@@ -20,11 +20,12 @@ class TrafficProcessor:
         self.route_id = route_id
         self.count_line_pct = config.ROUTES[route_id]["count_line_pct"]
         self.device = config.DEVICE
+        self.half = bool(config.YOLO_HALF) and str(self.device) != "cpu"   # FP16 chỉ dùng được trên GPU
 
         # Mỗi camera cần 1 instance YOLO riêng vì tracker giữ trạng thái theo instance
         self.model = YOLO(str(config.MODEL_PATH))
         self.model.predict(np.zeros((640, 640, 3), dtype=np.uint8),
-                           device=self.device, verbose=False)
+                           device=self.device, half=self.half, imgsz=config.YOLO_IMGSZ, verbose=False)
         self.reset()
 
     def reset(self):
@@ -46,7 +47,8 @@ class TrafficProcessor:
 
         results = self.model.track(
             frame, persist=not self._fresh_tracker, tracker=config.TRACKER_TYPE,
-            conf=config.CONFIDENCE_THRESHOLD, device=self.device, verbose=False)
+            conf=config.CONFIDENCE_THRESHOLD, device=self.device, half=self.half,
+            imgsz=config.YOLO_IMGSZ, verbose=False)
         self._fresh_tracker = False
 
         drawing.draw_count_line(frame, line_y, self.count_line_pct)

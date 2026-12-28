@@ -118,6 +118,10 @@ class CameraPanel(ctk.CTkFrame):
 
         if st.state == "running":
             text = f"Đang chạy · {st.fps:.0f} FPS"
+            if st.lag >= 0.5:
+                text += f" · trễ {st.lag:.1f}s (máy xử lý không kịp thời gian thực)"
+            if st.message:
+                text += f" · {st.message}"
         elif st.state == "error":
             text = f"Lỗi: {st.message}"
         else:

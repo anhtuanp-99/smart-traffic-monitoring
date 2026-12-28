@@ -5,4 +5,4 @@ customtkinter>=5.2.0
 pillow>=10.0.0
 matplotlib>=3.7.0
 # PyTorch hỗ trợ GPU (RTX 3050), cài riêng nếu cần:
-# pip install torch torchvision --extra-index-url https://download.pytorch.org/whl/cu121
+# pip install torch torchvision --extra-index-url https://download.pytorch.org/whl/cu126

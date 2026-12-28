@@ -54,6 +54,8 @@ CLASS_COLORS = {
 TRACKER_TYPE = "bytetrack.yaml"
 CONFIDENCE_THRESHOLD = 0.35      # ngưỡng tự tin tối thiểu (35%)
 PROCESS_WIDTH = 960              # khung hình được thu nhỏ về chiều rộng này trước khi xử lý (nhanh hơn)
+YOLO_IMGSZ = 640                 # kích thước ảnh đưa vào YOLO (nhỏ hơn thì nhanh hơn nhưng kém chính xác hơn)
+YOLO_HALF = False                # đặt True để chạy FP16 trên GPU cho nhanh hơn (thử sau khi đã chạy ổn)
 
 # ==============================================================================
 # 3. CÁC CUNG ĐƯỜNG (mỗi cung đường = 1 camera)
@@ -110,7 +112,7 @@ PCU_WEIGHTS = {
 # 6. GOM SỐ LIỆU & GỢI Ý ĐÈN
 # ==============================================================================
 BUCKET_SECONDS = 60              # mỗi 60s chốt 1 mốc lưu lượng (để test nhanh đặt 10)
-WINDOW_BUCKETS = 3               # so sánh trung bình của 3 mốc gần nhất (= 3 phút)
+WINDOW_BUCKETS = 5               # so sánh trung bình của 5 mốc gần nhất (= 5 phút)
 
 # Gợi ý chỉ được kích hoạt khi CẢ HAI điều kiện đúng:
 IMBALANCE_TRIGGER_PCT = 30       # cung đông hơn cung kia ít nhất 30% (tính theo PCU)
@@ -123,16 +125,17 @@ GREEN_DEFAULT_1 = 35             # xanh mặc định cung 1
 GREEN_DEFAULT_2 = 35             # xanh mặc định cung 2
 YELLOW = 3                       # vàng
 ALL_RED = 2                      # đỏ chung giữa 2 pha (dọn nút giao)
-EXTRA_RED = 20                   # đỏ chung cuối chu kỳ: mô phỏng pha phụ (rẽ trái, người đi bộ, nhánh khác)
 MIN_GREEN = 20                   # xanh tối thiểu khi gợi ý
 MAX_GREEN = 45                   # xanh tối đa khi gợi ý
-# Chu kỳ mặc định = 2*(35+3+2) + 20 = 100s. Khi gợi ý, chu kỳ giữ nguyên, chỉ chia lại thời gian xanh.
+# Chu kỳ mặc định = 2*(35+3+2) = 80s (nhánh đối diện của mỗi cung có pha giống hệt nên chỉ cần 2 pha).
+# Khi gợi ý, chu kỳ giữ nguyên, chỉ chia lại thời gian xanh giữa 2 cung.
 
 # ==============================================================================
 # 8. VIDEO & GIAO DIỆN
 # ==============================================================================
 LOOP_VIDEO_FILES = True          # video file chạy hết thì tự phát lại từ đầu
-MAX_FRAME_SKIP = 5               # tối đa bỏ qua bao nhiêu frame mỗi vòng khi xử lý không kịp tốc độ video
+FILE_TARGET_FPS = 20             # video file được lấy mẫu đều về tốc độ này (bằng camera điện thoại 20 FPS);
+                                 # khung thừa chỉ giải mã rồi bỏ, không đưa vào YOLO
 
 PANEL_VIDEO_WIDTH = 480          # kích thước ban đầu của khung video; sau đó tự giãn theo cửa sổ
 PANEL_VIDEO_HEIGHT = 270
@@ -158,3 +161,15 @@ MIN_USERNAME_LENGTH = 3
 MAX_USERNAME_LENGTH = 32
 MIN_PASSWORD_LENGTH = 6
 PBKDF2_ITERATIONS = 200_000      # số vòng băm mật khẩu (PBKDF2-HMAC-SHA256)
+
+# ==============================================================================
+# 11. LLM: trợ lý AI hỏi đáp (khóa API đặt trong .env, xem .env.example)
+# ==============================================================================
+# Chỉ gọi API khi người dùng đặt câu hỏi ở tab "Trợ lý AI". Số giây đèn luôn do công thức tính;
+# AI chỉ giải thích dựa trên số liệu hiện tại được gửi kèm. Không có khóa thì tab chỉ hiện hướng dẫn.
+LLM_BASE_URL = os.getenv("LLM_BASE_URL") or "https://api.groq.com/openai/v1"   # API tương thích OpenAI
+LLM_MODEL = os.getenv("LLM_MODEL") or "qwen/qwen3.8-27b"
+LLM_TIMEOUT_SECONDS = 20         # quá thời gian này thì báo lỗi
+LLM_MAX_TOKENS = 400             # giới hạn token đầu ra mỗi câu trả lời
+CHAT_HISTORY_TURNS = 6           # số lượt hỏi đáp gần nhất được gửi kèm để AI nhớ ngữ cảnh
+CHAT_COOLDOWN_SECONDS = 3        # giãn cách tối thiểu giữa 2 câu hỏi (tránh vượt hạn mức)

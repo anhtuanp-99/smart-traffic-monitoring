@@ -9,6 +9,7 @@ import cv2
 from . import config
 from .aggregator import Aggregator
 from .counter import RouteCounter
+from .frame_sampler import FileFrameSampler
 from .processor import TrafficProcessor
 from .video_source import (fit_to_box, is_file_source, open_video_capture,
                            resize_to_width, resolve_source)
@@ -25,6 +26,7 @@ class RouteStatus:
     buckets_ready: int = 0
     active: int = 0
     fps: float = 0.0
+    lag: float = 0.0             # số giây xử lý đang trễ so với thời gian thực (video file)
 
 
 class CameraWorker:
@@ -74,14 +76,14 @@ class CameraWorker:
         self.display_size = (max(160, int(width)), max(90, int(height)))
 
     # ---------------- luồng chính ----------------
-    def _publish(self, state, message="", active=0, fps=0.0):
+    def _publish(self, state, message="", active=0, fps=0.0, lag=0.0):
         self.status = RouteStatus(
             state=state, message=message,
             total=self.counter.total, by_class=dict(self.counter.by_class),
             pcu_total=round(self.counter.pcu_total, 1),
             window_pcu_per_min=round(self.aggregator.avg_pcu_per_min(), 1),
             buckets_ready=self.aggregator.buckets_ready,
-            active=active, fps=round(fps, 1))
+            active=active, fps=round(fps, 1), lag=round(lag, 2))
 
     def _publish_frame(self, frame):
         disp = fit_to_box(frame, *self.display_size)
@@ -96,19 +98,6 @@ class CameraWorker:
             self.on_bucket(self.route_id, bucket)
         except Exception:
             traceback.print_exc()
-
-    @staticmethod
-    def _sync_playback(cap, frames_read, t0, fps):
-        """Phát video file đúng tốc độ gốc: chạy nhanh thì chờ, xử lý chậm thì bỏ bớt frame."""
-        target = (time.time() - t0) * fps
-        if frames_read > target:
-            time.sleep(min((frames_read - target) / fps, 0.1))
-        else:
-            for _ in range(min(int(target - frames_read), config.MAX_FRAME_SKIP)):
-                if not cap.grab():
-                    break
-                frames_read += 1
-        return frames_read
 
     def _run(self, source_text):
         cap = None
@@ -126,28 +115,36 @@ class CameraWorker:
                 raise RuntimeError(f"Không mở được nguồn video: {source_text}")
 
             is_file = is_file_source(source)
-            fps = cap.get(cv2.CAP_PROP_FPS) or 0
-            if not 1 < fps < 240:
-                fps = 30.0
+            sampler, info = None, ""
+            if is_file:
+                meta_fps = cap.get(cv2.CAP_PROP_FPS) or 0
+                if not 1 < meta_fps < 240:
+                    meta_fps = 30.0
+                target_fps = getattr(config, "FILE_TARGET_FPS", 20)
+                sampler = FileFrameSampler(cap, target_fps, fallback_fps=meta_fps)
+                info = (f"video {int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))}, "
+                        f"{meta_fps:.0f} FPS gốc, lấy mẫu {target_fps} FPS")
 
-            t0, frames_read = time.time(), 0
             looped_just_now = False
+            lag = 0.0
             fps_ema, last = 0.0, time.time()
 
             while not self._stop.is_set():
                 if is_file:
-                    frames_read = self._sync_playback(cap, frames_read, t0, fps)
-
-                ok, frame = cap.read()
+                    ok, frame, lag = sampler.read(self._stop.is_set)
+                else:
+                    ok, frame = cap.read()
                 if not ok:
+                    if self._stop.is_set():
+                        break
                     if is_file and config.LOOP_VIDEO_FILES and not looped_just_now:
                         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                        sampler.reset()
                         self.processor.reset()
-                        t0, frames_read, looped_just_now = time.time(), 0, True
+                        looped_just_now = True
                         continue
                     break
                 looped_just_now = False
-                frames_read += 1
 
                 frame = resize_to_width(frame, config.PROCESS_WIDTH)
                 self.processor.count_line_pct = self.count_line_pct
@@ -167,7 +164,7 @@ class CameraWorker:
                     fps_ema = (0.9 * fps_ema + 0.1 / dt) if fps_ema else 1 / dt
 
                 self._publish_frame(annotated)
-                self._publish("running", active=self.processor.active_vehicles, fps=fps_ema)
+                self._publish("running", info, active=self.processor.active_vehicles, fps=fps_ema, lag=lag)
 
             self._publish("stopped", "Đã dừng")
         except Exception as exc:                       # hiển thị lỗi lên giao diện

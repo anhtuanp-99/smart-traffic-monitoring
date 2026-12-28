@@ -1,4 +1,4 @@
-"""Tab Giám sát: 2 cung đường, 2 đèn mô phỏng và thanh gợi ý."""
+"""Tab Giám sát: 2 cung đường, 2 đèn mô phỏng và thanh lưu lượng / độ chênh lệch."""
 import time
 
 import customtkinter as ctk
@@ -9,14 +9,27 @@ from ..signal_advisor import Advice, advise
 from ..signal_controller import SignalController
 from .camera_panel import CameraPanel
 
-ALERT_BG = ("#FFF4CE", "#4A3B00")     # (sáng, tối): nền thanh gợi ý khi có đề xuất
+ALERT_BG = ("#FFF4CE", "#4A3B00")     # (sáng, tối): nền thanh dưới khi chênh lệch vượt ngưỡng
 ALERT_FG = ("#5C4400", "#FFE08A")
+ASK_QUESTION = "Cung nào đang đông hơn, vì sao, và nên chỉnh đèn thế nào?"
+
+
+def event_text(a):
+    """Câu mô tả tình trạng so sánh (chỉ nêu số liệu, KHÔNG nêu đề xuất chỉnh đèn)."""
+    if not a.ready:
+        return a.message
+    if a.imbalance_pct is None:
+        return f"Lưu lượng thấp (dưới {config.MIN_TOTAL_PCU_PER_MIN} PCU/phút), chưa so sánh."
+    if a.triggered:
+        return f"Cung {a.heavier_route} đông hơn {a.imbalance_pct:.0f}% (vượt ngưỡng {config.IMBALANCE_TRIGGER_PCT}%)."
+    return f"Hai cung đường cân bằng (chênh {a.imbalance_pct:.0f}%, ngưỡng {config.IMBALANCE_TRIGGER_PCT}%)."
 
 
 class MonitorTab(ctk.CTkFrame):
-    def __init__(self, master, writer=None):
+    def __init__(self, master, writer=None, on_ask_ai=None):
         super().__init__(master, fg_color="transparent")
         self.writer = writer
+        self.on_ask_ai = on_ask_ai              # gọi khi bấm nút "Hỏi AI": on_ask_ai(câu hỏi)
         self.controller = SignalController()
         self.controller.start()
         self.advice = Advice.waiting("Chạy cả 2 camera để bắt đầu so sánh lưu lượng.")
@@ -27,14 +40,14 @@ class MonitorTab(ctk.CTkFrame):
                        for rid in config.ROUTES}
         for col, rid in enumerate(sorted(self.panels)):
             self.panels[rid].grid(row=0, column=col, sticky="nsew", padx=6, pady=(6, 4))
-        self._build_advice_bar()
+        self._build_bar()
 
         self._last_advice_update = 0.0
         self._last_export = time.time()
         self._had_activity = False
         self._after_id = self.after(config.UI_REFRESH_MS, self._tick)
 
-    def _build_advice_bar(self):
+    def _build_bar(self):
         bar = ctk.CTkFrame(self)
         bar.grid(row=1, column=0, columnspan=2, sticky="ew", padx=6, pady=(0, 6))
         bar.grid_columnconfigure(0, weight=1)
@@ -42,22 +55,50 @@ class MonitorTab(ctk.CTkFrame):
         self._bar_default = bar.cget("fg_color")
         self.flow_label = ctk.CTkLabel(bar, text="", anchor="w")
         self.flow_label.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 0))
-        self.advice_label = ctk.CTkLabel(bar, text="", anchor="w", justify="left",
-                                         font=ctk.CTkFont(size=14, weight="bold"),
-                                         wraplength=1500)
-        self.advice_label.grid(row=1, column=0, sticky="ew", padx=12)
-        self._advice_default_color = self.advice_label.cget("text_color")
-        self.timing_label = ctk.CTkLabel(bar, text="", anchor="w")
-        self.timing_label.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 8))
+        self.event_label = ctk.CTkLabel(bar, text="", anchor="w", justify="left",
+                                        font=ctk.CTkFont(size=14, weight="bold"), wraplength=1300)
+        self.event_label.grid(row=1, column=0, sticky="ew", padx=12)
+        self._event_default_color = self.event_label.cget("text_color")
+        self.lights_label = ctk.CTkLabel(bar, text="", anchor="w")
+        self.lights_label.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 8))
+        self.ask_button = ctk.CTkButton(bar, text="Hỏi AI", width=100, command=self._ask_ai)
+        self.ask_button.grid(row=0, column=1, rowspan=3, padx=12, pady=8, sticky="e")
+        self.ask_button.grid_remove()           # chỉ hiện khi chênh lệch vượt ngưỡng
+
+    def _ask_ai(self):
+        if self.on_ask_ai is not None:
+            self.on_ask_ai(ASK_QUESTION)
 
     # ---------------- ghi CSDL (gọi từ luồng camera) ----------------
     def _on_bucket(self, route_id, bucket):
         if self.writer is not None and config.DB_WRITE_STATS:
             self.writer.submit_bucket(route_id, bucket)
 
-    # ---------------- gợi ý ----------------
+    # ---------------- số liệu ----------------
     def _statuses(self):
         return {rid: p.worker.status for rid, p in self.panels.items()}
+
+    def context_snapshot(self):
+        """Ảnh chụp số liệu hiện tại để gửi kèm mỗi câu hỏi cho trợ lý AI (chỉ số liệu tổng hợp)."""
+        a, info = self.advice, self.controller.info()
+        routes = {}
+        for rid, s in self._statuses().items():
+            routes[rid] = {"name": config.ROUTES[rid]["name"], "state": s.state,
+                           "pcu_per_min": s.window_pcu_per_min, "buckets_ready": s.buckets_ready,
+                           "total": s.total, "by_class": dict(s.by_class or {}), "active": s.active}
+        return {
+            "window_buckets": config.WINDOW_BUCKETS,
+            "bucket_seconds": config.BUCKET_SECONDS,
+            "routes": routes,
+            "advice": {"ready": a.ready, "triggered": a.triggered, "heavier_route": a.heavier_route,
+                       "imbalance_pct": a.imbalance_pct, "pcu_route_1": a.pcu_route_1,
+                       "pcu_route_2": a.pcu_route_2, "green_1": a.green_1, "green_2": a.green_2},
+            "lights": {"green_1": info["green_seconds"]["route_1"], "green_2": info["green_seconds"]["route_2"],
+                       "yellow": info["yellow_seconds"], "all_red": info["all_red_seconds"],
+                       "cycle": info["cycle_seconds"]},
+            "thresholds": {"imbalance_pct": config.IMBALANCE_TRIGGER_PCT,
+                           "min_total_pcu": config.MIN_TOTAL_PCU_PER_MIN},
+        }
 
     def _update_advice(self):
         st = self._statuses()
@@ -82,22 +123,18 @@ class MonitorTab(ctk.CTkFrame):
                 f"Cung 1 = {a.pcu_route_1:.1f}  |  Cung 2 = {a.pcu_route_2:.1f}  |  Chênh lệch: {pct}"))
         else:
             self.flow_label.configure(text="Lưu lượng: chưa đủ dữ liệu")
-        self.advice_label.configure(text=a.message)
-        if a.triggered:                      # nổi bật khi có đề xuất điều chỉnh đèn
+        self.event_label.configure(text=event_text(a))
+        if a.triggered:                          # nổi bật khi chênh lệch vượt ngưỡng, gợi ý nút Hỏi AI
             self.bar.configure(fg_color=ALERT_BG)
-            self.advice_label.configure(text_color=ALERT_FG)
+            self.event_label.configure(text_color=ALERT_FG)
+            self.ask_button.grid()
         else:
             self.bar.configure(fg_color=self._bar_default)
-            self.advice_label.configure(text_color=self._advice_default_color)
-
-        d1, d2 = config.GREEN_DEFAULT_1, config.GREEN_DEFAULT_2
-        if a.triggered:
-            self.timing_label.configure(text=(
-                f"Mặc định: xanh {d1}s / {d2}s  →  Gợi ý: xanh {a.green_1}s / {a.green_2}s "
-                f"(chu kỳ {self.controller.cycle}s giữ nguyên). Chỉ là gợi ý, đèn mô phỏng không đổi."))
-        else:
-            self.timing_label.configure(text=(
-                f"Đèn mô phỏng: xanh {d1}s / {d2}s, chu kỳ {self.controller.cycle}s."))
+            self.event_label.configure(text_color=self._event_default_color)
+            self.ask_button.grid_remove()
+        self.lights_label.configure(text=(
+            f"Đèn mô phỏng: xanh {config.GREEN_DEFAULT_1}s / {config.GREEN_DEFAULT_2}s, "
+            f"chu kỳ {self.controller.cycle}s."))
 
     # ---------------- vòng lặp giao diện ----------------
     def _tick(self):

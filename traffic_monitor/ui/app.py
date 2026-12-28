@@ -1,16 +1,17 @@
-"""Cửa sổ chính: đăng nhập -> giao diện có các tab Giám sát, Thống kê, (Quản trị cho Admin)."""
+"""Cửa sổ chính: đăng nhập -> giao diện có các tab Giám sát, Thống kê, Trợ lý AI, (Quản trị cho Admin)."""
 import customtkinter as ctk
 
 from .. import config
 from ..auth import AuthService
 from ..db.writer import StatsWriter
 from .admin_tab import AdminTab
+from .chat_tab import ChatTab
 from .login_frame import LoginFrame
 from .monitor_tab import MonitorTab
 from .stats_tab import StatsTab
 
 ROLE_TEXT = {"admin": "Admin", "user": "User"}
-TAB_MONITOR, TAB_STATS, TAB_ADMIN = "Giám sát", "Thống kê", "Quản trị"
+TAB_MONITOR, TAB_STATS, TAB_AI, TAB_ADMIN = "Giám sát", "Thống kê", "Trợ lý AI", "Quản trị"
 
 
 class MainView(ctk.CTkFrame):
@@ -25,10 +26,12 @@ class MainView(ctk.CTkFrame):
         self.tabs = ctk.CTkTabview(self, command=self._on_tab)
         self.tabs.pack(fill="both", expand=True, padx=10, pady=6)
 
-        self.monitor = MonitorTab(self.tabs.add(TAB_MONITOR), writer)
+        self.monitor = MonitorTab(self.tabs.add(TAB_MONITOR), writer, on_ask_ai=self._ask_ai)
         self.monitor.pack(fill="both", expand=True)
         self.stats = StatsTab(self.tabs.add(TAB_STATS))
         self.stats.pack(fill="both", expand=True)
+        self.chat = ChatTab(self.tabs.add(TAB_AI), self.monitor.context_snapshot)
+        self.chat.pack(fill="both", expand=True)
         if user["role"] == "admin":
             AdminTab(self.tabs.add(TAB_ADMIN), auth, user).pack(fill="both", expand=True)
 
@@ -36,8 +39,14 @@ class MainView(ctk.CTkFrame):
         if self.tabs.get() == TAB_STATS:
             self.stats.refresh()
 
+    def _ask_ai(self, question):
+        """Nút Hỏi AI ở tab Giám sát: chuyển sang tab Trợ lý AI và gửi câu hỏi."""
+        self.tabs.set(TAB_AI)
+        self.chat.send(question)
+
     def shutdown(self):
         self.monitor.shutdown()
+        self.chat.shutdown()
 
 
 class App(ctk.CTk):

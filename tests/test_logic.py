@@ -65,7 +65,9 @@ class SignalControllerTest(unittest.TestCase):
         self.c.start(now=0)
 
     def test_cycle_length(self):
-        self.assertEqual(self.c.cycle, 2 * (35 + 3 + 2) + 20)
+        self.assertEqual(self.c.cycle, 2 * (35 + 3 + 2))
+        self.assertEqual(self.c.info()["cycle_seconds"], 80)
+        self.assertNotIn("extra_red_seconds", self.c.info())
 
     def test_start_of_cycle(self):
         self.assertEqual(self.c.get_display(1, 0), (GREEN, 35))
@@ -73,8 +75,13 @@ class SignalControllerTest(unittest.TestCase):
 
     def test_yellow_then_red(self):
         self.assertEqual(self.c.get_display(1, 36), (YELLOW, 2))
-        self.assertEqual(self.c.get_display(1, 38), (RED, 62))
+        self.assertEqual(self.c.get_display(1, 38), (RED, 42))
         self.assertEqual(self.c.get_display(2, 40), (GREEN, 35))
+
+    def test_red_ends_at_cycle_end(self):
+        self.assertEqual(self.c.get_display(1, 79), (RED, 1))
+        self.assertEqual(self.c.get_display(1, 80), (GREEN, 35))      # sang chu kỳ mới
+        self.assertEqual(self.c.get_display(2, 79), (RED, 41))        # đỏ của cung 2 kéo qua mốc đầu chu kỳ mới
 
     def test_never_both_green(self):
         for t in range(0, 300):

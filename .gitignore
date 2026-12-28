@@ -25,6 +25,8 @@ video/*.mp4
 video/*.avi
 video/*.mov
 video/*.mkv
+video_demo
+logs
 
 # Script thử cá nhân (có thể chứa khóa API)
 test_groq.py

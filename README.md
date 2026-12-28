@@ -1,6 +1,6 @@
 # 🚦 Smart Traffic Monitoring
 
-**Giám sát lưu lượng và gợi ý thời gian đèn xanh cho ngã tư bằng YOLOv8 + ByteTrack.**
+**Giám sát lưu lượng ngã tư bằng YOLOv8 + ByteTrack, có trợ lý AI hỏi đáp về điều chỉnh đèn.**
 
 Hệ thống mô phỏng một ngã tư bằng **2 camera quay từ phía sau** trên 2 cung đường vuông góc. Ứng dụng desktop nhận diện xe, đếm xe đi ra xa qua vạch, quy đổi sang đơn vị xe máy (PCU), so sánh lưu lượng 2 cung đường và **gợi ý** điều chỉnh thời gian đèn xanh (chỉ gợi ý, không tự đổi đèn). Có đăng nhập, phân quyền Admin/User và thống kê lưu trong SQLite.
 
@@ -12,9 +12,10 @@ Hệ thống mô phỏng một ngã tư bằng **2 camera quay từ phía sau** 
 ## Tính năng
 - Nhận diện và bám vết 4 loại xe: ô tô, xe máy, xe buýt, xe tải.
 - Quỹ đạo xe màu **xanh** (đi ra xa, được đếm) và **đỏ** (đi về camera, không đếm).
-- Quy đổi PCU, gom mốc 60 giây, so sánh lưu lượng trung bình 3 phút giữa 2 cung đường.
-- Gợi ý chia lại thời gian đèn xanh khi một cung đông hơn rõ rệt; đèn giao thông mô phỏng có đếm ngược giây.
+- Quy đổi PCU, gom mốc 60 giây, so sánh lưu lượng trung bình 5 phút giữa 2 cung đường và hiển thị độ chênh lệch.
+- Đèn giao thông mô phỏng có đếm ngược giây.
 - Đăng nhập, phân quyền Admin/User, tab Thống kê (số xe theo loại, biểu đồ PCU theo giờ), tab Quản trị.
+- Trợ lý AI dạng hội thoại (LLM, tùy chọn): hỏi mới có đề xuất chỉnh đèn; số giây do công thức tính.
 - Ghi báo cáo JSON theo ngày và lưu thống kê vào CSDL SQLite.
 
 ## Cách hoạt động
@@ -22,9 +23,9 @@ Hệ thống mô phỏng một ngã tư bằng **2 camera quay từ phía sau** 
 2. **Hướng đi:** theo độ dời của tâm xe: dịch lên là đi ra xa, dịch xuống là đi về camera.
 3. **Đếm:** chỉ đếm xe đi ra xa khi cắt vạch, mỗi ID đúng một lần. Vạch đặt theo thang 0–100 (0 = mép dưới khung hình), mặc định 40.
 4. **PCU** (1 xe máy = 1): xe máy 1, ô tô 3, tải 5, bus 6.
-5. **Gom mốc:** mỗi 60 giây chốt một mốc; lưu lượng so sánh là PCU/phút trung bình của 3 mốc gần nhất.
-6. **Gợi ý** khi cung đông hơn từ 30% trở lên và tổng từ 10 PCU/phút trở lên. Thời gian xanh chia theo tỉ lệ PCU, giữ nguyên tổng và chu kỳ, giới hạn 20–45 giây.
-7. **Đèn mô phỏng:** 2 đèn ngược pha, chu kỳ mặc định 100 giây (mỗi cung xanh 35, vàng 3, đỏ 62).
+5. **Gom mốc:** mỗi 60 giây chốt một mốc; lưu lượng so sánh là PCU/phút trung bình của 5 mốc gần nhất (5 phút).
+6. **Chênh lệch đáng kể** khi cung đông hơn từ 30% trở lên và tổng từ 10 PCU/phút trở lên: thanh dưới được làm nổi bật. Công thức chia lại thời gian xanh theo tỉ lệ PCU (giữ nguyên tổng và chu kỳ, giới hạn 20–45 giây), kết quả chỉ được trả lời khi hỏi trợ lý AI.
+7. **Đèn mô phỏng:** 2 đèn ngược pha (nhánh đối diện của mỗi cung có pha giống hệt nên chỉ cần 2 cung), chu kỳ mặc định 80 giây (mỗi cung xanh 35, vàng 3, đỏ 42).
 
 ## Cấu trúc thư mục
 
@@ -42,7 +43,7 @@ train_model/
 │   ├── processor.py              # YOLO + ByteTrack: nhận diện, xác định hướng, đếm xe qua vạch
 │   ├── drawing.py                # Vẽ vạch đếm, khung xe, quỹ đạo xanh/đỏ lên khung hình
 │   ├── counter.py                # Bộ đếm tích lũy của một cung đường (theo loại xe và PCU)
-│   ├── aggregator.py             # Gom mốc 60 giây, tính PCU/phút trung bình cửa sổ 3 mốc
+│   ├── aggregator.py             # Gom mốc 60 giây, tính PCU/phút trung bình cửa sổ 5 mốc
 │   ├── signal_advisor.py         # Công thức gợi ý thời gian đèn xanh (hàm thuần, dễ kiểm thử)
 │   ├── signal_controller.py      # Máy trạng thái đèn giao thông mô phỏng, đếm ngược giây
 │   ├── camera_worker.py          # Luồng xử lý riêng cho mỗi camera, báo mốc vừa xong cho CSDL
@@ -50,6 +51,7 @@ train_model/
 │   ├── exporter.py               # Xuất báo cáo JSON vào logs/<ngày>/
 │   ├── auth.py                   # Tài khoản: băm mật khẩu, đăng nhập, phân quyền, quản lý User
 │   ├── stats_service.py          # Truy vấn thống kê (theo loại, theo giờ, lịch sử gợi ý) cho tab Thống kê
+│   ├── llm_service.py            # Trợ lý AI hỏi đáp (API tương thích OpenAI, mặc định Groq): ngữ cảnh số liệu, lịch sử, xử lý lỗi
 │   ├── db/
 │   │   ├── __init__.py           # Đánh dấu package
 │   │   ├── database.py           # Kết nối SQLite, tạo 5 bảng (khóa chính, khóa ngoại, ràng buộc)
@@ -58,7 +60,7 @@ train_model/
 │       ├── __init__.py           # Đánh dấu package
 │       ├── app.py                # Cửa sổ chính: đăng nhập -> các tab Giám sát / Thống kê / Quản trị
 │       ├── login_frame.py        # Màn hình đăng nhập; lần chạy đầu là tạo tài khoản Admin
-│       ├── monitor_tab.py        # Tab Giám sát: 2 camera, đèn mô phỏng, thanh gợi ý
+│       ├── monitor_tab.py        # Tab Giám sát: 2 camera, đèn mô phỏng, thanh lưu lượng và độ chênh lệch, nút Hỏi AI
 │       ├── camera_panel.py       # Khung điều khiển một cung đường (nhập nguồn, Start/Stop, vạch đếm)
 │       ├── signal_light.py       # Widget đèn 3 màu
 │       ├── stats_tab.py          # Tab Thống kê: số xe, biểu đồ PCU theo giờ, lịch sử gợi ý
@@ -69,7 +71,11 @@ train_model/
 │   ├── test_logic.py             # Công thức gợi ý, gom mốc, đèn giao thông mô phỏng
 │   ├── test_db_auth.py           # CSDL (khóa ngoại, ràng buộc), đăng nhập, phân quyền, ghi và truy vấn thống kê
 │   ├── test_exporter.py          # Xuất JSON vào thư mục theo ngày
+│   ├── test_llm_service.py       # Trợ lý AI bằng phản hồi giả: ngữ cảnh, lịch sử, giãn cách, lỗi
 │   └── test_config.py            # Đọc file .env
+│
+├── scripts/
+│   └── check_llm.py              # Kiểm tra khóa LLM trong .env: gửi một câu hỏi mẫu và in câu trả lời
 │
 ├── weights/
 │   └── best.pt                   # Trọng số YOLOv8 đã huấn luyện (4 lớp: car, motorbike, bus, truck)
@@ -83,9 +89,9 @@ train_model/
     │   ├── 01_use_case_1.png     # Use case: giám sát và phân tích
     │   ├── 01_use_case_2.png     # Use case: tài khoản, thống kê và quản trị
     │   ├── 02_activity_1.png     # Activity: luồng xử lý một camera
-    │   ├── 02_activity_2.png     # Activity: luồng gợi ý đèn
+    │   ├── 02_activity_2.png     # Activity: luồng so sánh lưu lượng
     │   ├── 03_sequence_1.png     # Sequence: giám sát thời gian thực
-    │   ├── 03_sequence_2.png     # Sequence: đăng nhập, thống kê, gợi ý
+    │   ├── 03_sequence_2.png     # Sequence: đăng nhập, thống kê
     │   ├── 04_class_1.png        # Class: phần giám sát
     │   ├── 04_class_2.png        # Class: tài khoản và thống kê
     │   ├── 05_state_1.png        # State: trạng thái luồng camera
@@ -116,11 +122,18 @@ python main.py
 
 | Tab | Ai dùng | Nội dung |
 |---|---|---|
-| Giám sát | Admin, User | Nhập địa chỉ camera (`0` cho webcam, `http://IP:8080/video` cho điện thoại, hoặc tên file trong `video/`), Start/Stop, thanh trượt vạch đếm, đèn mô phỏng, gợi ý |
+| Giám sát | Admin, User | Nhập địa chỉ camera (`0` cho webcam, `http://IP:8080/video` cho điện thoại, hoặc tên file trong `video/`), Start/Stop, thanh trượt vạch đếm, đèn mô phỏng, độ chênh lệch, nút Hỏi AI |
+| Trợ lý AI | Admin, User | Hỏi đáp về số liệu hiện tại và cách chỉnh đèn |
 | Thống kê | Admin, User | Số xe theo loại và cung đường, tổng PCU, biểu đồ PCU theo giờ, lịch sử gợi ý, lọc theo ngày |
 | Quản trị | Chỉ Admin | Thêm, khóa/mở khóa, xóa tài khoản |
 
-Video file phát đúng tốc độ gốc và tự lặp lại. **Test nhanh:** đặt `BUCKET_SECONDS = 10` trong `config.py` để có gợi ý và dữ liệu CSDL sau khoảng 30 giây.
+Video file được phát theo thời gian thực, lấy mẫu về 20 FPS (như camera) và tự lặp lại; thanh trạng thái hiện FPS xử lý, thông tin video và độ trễ nếu máy xử lý không kịp. **Test nhanh:** đặt `BUCKET_SECONDS = 10` trong `config.py` để có so sánh sau khoảng 50 giây và dữ liệu CSDL sau khoảng 10 giây.
+
+### Bật trợ lý AI (tùy chọn)
+1. Sao chép `.env.example` thành `.env` và điền `LLM_API_KEY` (Groq hoặc dịch vụ tương thích OpenAI). File `.env` không được đưa lên Git.
+2. Kiểm tra khóa: `python scripts/check_llm.py` (gửi một câu hỏi mẫu, không in khóa).
+3. Chạy `python main.py`, mở tab **Trợ lý AI** và đặt câu hỏi (hoặc bấm **Hỏi AI** ở tab Giám sát khi chênh lệch vượt ngưỡng).
+4. Ứng dụng chỉ gọi API khi bạn hỏi, gửi câu hỏi, vài lượt hội thoại gần nhất và số liệu tổng hợp; không gửi hình ảnh.
 
 ## Cấu hình
 Mọi tham số nằm trong `traffic_monitor/config.py`. Thông tin riêng đặt trong file `.env` (sao chép từ `.env.example`, không đưa lên Git).
@@ -129,14 +142,18 @@ Mọi tham số nằm trong `traffic_monitor/config.py`. Thông tin riêng đặ
 |---|---|---|
 | `DEFAULT_COUNT_LINE_PCT` | 40 | Vị trí vạch đếm (0 = mép dưới khung hình, 100 = mép trên) |
 | `PCU_WEIGHTS` | 1 / 3 / 5 / 6 | Hệ số xe máy / ô tô / xe tải / xe buýt |
-| `BUCKET_SECONDS`, `WINDOW_BUCKETS` | 60, 3 | Độ dài một mốc và số mốc trong cửa sổ so sánh |
-| `IMBALANCE_TRIGGER_PCT` | 30 | Ngưỡng chênh lệch (%) để kích hoạt gợi ý |
-| `MIN_TOTAL_PCU_PER_MIN` | 10 | Tổng lưu lượng tối thiểu để gợi ý |
-| `GREEN_DEFAULT_1/2`, `YELLOW`, `ALL_RED`, `EXTRA_RED` | 35, 35, 3, 2, 20 | Thời gian đèn mô phỏng (giây) |
-| `MIN_GREEN`, `MAX_GREEN` | 20, 45 | Giới hạn thời gian xanh khi gợi ý |
+| `BUCKET_SECONDS`, `WINDOW_BUCKETS` | 60, 5 | Độ dài một mốc và số mốc trong cửa sổ so sánh |
+| `IMBALANCE_TRIGGER_PCT` | 30 | Ngưỡng chênh lệch (%) đáng kể |
+| `MIN_TOTAL_PCU_PER_MIN` | 10 | Tổng lưu lượng tối thiểu để so sánh |
+| `GREEN_DEFAULT_1/2`, `YELLOW`, `ALL_RED` | 35, 35, 3, 2 | Thời gian đèn mô phỏng (giây) |
+| `MIN_GREEN`, `MAX_GREEN` | 20, 45 | Giới hạn thời gian xanh trong công thức |
 | `DB_WRITE_STATS` | True | Ghi thống kê vào CSDL (False = chỉ ghi JSON) |
 | `APPEARANCE_MODE` | light | Giao diện `light` (sáng), `dark` (tối) hoặc `system` |
 | `START_MAXIMIZED` | True | Mở cửa sổ chính toàn màn hình; khung video tự giãn theo cửa sổ |
+| `FILE_TARGET_FPS` | 20 | Video file được lấy mẫu đều về tốc độ này (bằng camera điện thoại); khung thừa bị bỏ |
+| `YOLO_HALF`, `YOLO_IMGSZ` | True, 640 | YOLO chạy FP16 trên GPU (tự tắt khi chạy CPU), kích thước ảnh đầu vào |
+| `LLM_MODEL`, `LLM_BASE_URL` | `qwen/qwen3.8-27b`, Groq | Model và địa chỉ API (đổi trong `.env`) |
+| `CHAT_HISTORY_TURNS`, `CHAT_COOLDOWN_SECONDS` | 6, 3 | Số lượt hội thoại được nhớ và giãn cách giữa 2 câu hỏi |
 
 ## Cơ sở dữ liệu
 SQLite, file `data/traffic.db`, tự tạo khi chạy. Gồm 5 bảng: `users`, `routes`, `vehicle_types`, `traffic_stats` (khóa ngoại tới `routes` và `vehicle_types`), `signal_suggestions` (khóa ngoại tới `routes`). PCU không lưu sẵn mà tính khi truy vấn: `quantity × pcu_weight`. Sơ đồ ERD: `docs/diagrams/07_erd.png`.
@@ -145,7 +162,7 @@ Xem bằng **DBeaver**: New Database Connection → SQLite → chọn file `data
 
 ## Kiểm thử
 ```powershell
-python -m unittest tests.test_logic tests.test_db_auth tests.test_exporter tests.test_config -v
+python -m unittest tests.test_logic tests.test_db_auth tests.test_exporter tests.test_config tests.test_llm_service -v
 ```
 
 ## Tài liệu
@@ -160,7 +177,7 @@ python -m unittest tests.test_logic tests.test_db_auth tests.test_exporter tests
 ## Bảo mật và dữ liệu nhạy cảm
 - **CSDL không cần khóa kết nối:** SQLite là một file cục bộ, không có tên đăng nhập hay mật khẩu kết nối.
 - File `data/*.db` chứa **mật khẩu đã băm** (PBKDF2-HMAC-SHA256, có salt) của tài khoản nên bị loại khỏi Git.
-- Thông tin riêng (ví dụ `LLM_API_KEY` cho chức năng LLM sau này) đặt trong `.env`, không đưa lên Git. `.env.example` chỉ chứa tên biến, không có giá trị thật.
+- Khóa API của LLM (`LLM_API_KEY`) đặt trong `.env`, không đưa lên Git; chương trình không in khóa ra màn hình hay log. Nếu lỡ để lộ khóa, hãy xóa và tạo khóa mới trên trang quản lý của nhà cung cấp. `.env.example` chỉ chứa tên biến, không có giá trị thật.
 - Không có tài khoản hay mật khẩu mặc định trong mã nguồn: Admin được tạo ở lần chạy đầu.
 
 ## Giả định và hạn chế
@@ -171,6 +188,5 @@ python -m unittest tests.test_logic tests.test_db_auth tests.test_exporter tests
 - CSDL chỉ ghi khi hết trọn một mốc 60 giây.
 
 ## Hướng phát triển
-- Diễn giải gợi ý bằng LLM (số giây vẫn do công thức tính).
 - Phiên bản web, nhiều camera và nhiều nút giao.
 - Hiệu chỉnh PCU và ngưỡng bằng dữ liệu thực tế.
